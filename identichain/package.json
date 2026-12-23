@@ -1,0 +1,14 @@
+{
+  "name": "identichain",
+  "version": "1.0.0",
+  "description": "IdentiChain: blockchain-based identity management with DIDs, signed verifiable credentials, proof of work and revocation.",
+  "keywords": ["blockchain","identity","did","verifiable-credentials","ecdsa"],
+  "main": "src/blockchain.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "demo": "node src/demo.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IdentiChain: Blockchain Identity Management</title>
+<style>
+:root{--bg:#e8edf1;--p:#fff;--ink:#10202f;--mute:#566878;--line:#cbd5de;--acc:#2b3ddb;--ok:#0e7a4f;--bad:#c52a1a;--warn:#a86400}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1520;--p:#142030;--ink:#e6edf3;--mute:#93a4b4;--line:#27394b;--acc:#8c9bff;--ok:#4cd39a;--bad:#ff7b6b;--warn:#f0b24a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+.w{max-width:1100px;margin:auto;padding:18px 14px 40px}h1{margin:0 0 12px}h2{font-size:15px;margin:0 0 8px}
+.g{display:grid;grid-template-columns:minmax(0,340px) 1fr;gap:14px}@media(max-width:800px){.g{grid-template-columns:1fr}}
+.c{display:flex;flex-direction:column;gap:14px;min-width:0}.p{background:var(--p);border:1px solid var(--line);border-radius:8px;padding:12px}
+input,select{width:100%;padding:7px;margin:3px 0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+button{padding:7px 12px;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:6px;cursor:pointer}
+button.o{background:none;color:var(--acc)}button.s{padding:2px 8px;font-size:13px}
+.mono{font:12px ui-monospace,monospace;word-break:break-all}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.m{color:var(--mute)}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line);font-size:14px}
+.ch{display:flex;gap:10px;overflow-x:auto}.b{flex:0 0 240px;border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:6px;padding:8px;background:var(--p)}
+.b.x{border-left-color:var(--bad)}.t{font-size:12px;background:var(--bg);padding:2px 4px;margin:2px 0;border-radius:4px}pre{margin:0;white-space:pre-wrap}
+</style></head><body><div class="w">
+<h1>IdentiChain <small class="m" style="font-size:13px;font-weight:400">Blockchain for Identity Management</small> <span id="st" class="m" style="font-size:14px"></span></h1>
+<div class="g"><div class="c">
+<div class="p"><h2>Create identity</h2><input id="nm" placeholder="Name"><select id="rl"><option>holder</option><option>issuer</option></select><button onclick="mk()">Create</button></div>
+<div class="p"><h2>Issue credential</h2><select id="is"></select><select id="ho"></select><input id="ty" value="Degree"><input id="va" value="B.Tech Computer Science"><button onclick="iss()">Sign and queue</button></div>
+<div class="p"><h2>Pending: <span id="pc">0</span></h2><button onclick="act('mine')">Mine block</button> <button class="o" onclick="act('reset')">Reset</button></div>
+</div><div class="c">
+<div class="p"><h2>Identities</h2><div id="ids" class="mono"></div></div>
+<div class="p"><h2>Credentials</h2><table id="cr"></table></div>
+<div class="p"><h2>Verification</h2><pre id="log" class="mono m">Click Verify on a credential.</pre></div>
+</div></div>
+<div class="p" style="margin-top:14px"><h2>Blockchain</h2><div id="ch" class="ch"></div></div></div>
+<script>
+const $=i=>document.getElementById(i),e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(p,b){const r=await fetch('/api/'+p,{method:b?'POST':'GET',body:b?JSON.stringify(b):undefined});const j=await r.json();if(!r.ok){alert(j.error);return}return j}
+async function act(p,b){const j=await api(p,b||{});if(j)draw(j.state);return j}
+function draw(s){
+ const v=s.validation;$('st').className=v.valid?'ok':'bad';$('st').textContent=v.valid?'chain valid':'chain broken at block '+v.block+': '+v.reason;
+ const o=r=>s.identities.filter(i=>i.role==r).map(i=>`<option value="${i.did}">${e(i.name)}</option>`).join('');
+ $('is').innerHTML=o('issuer');$('ho').innerHTML=o('holder');$('pc').textContent=s.pool.length;
+ $('ids').innerHTML=s.identities.map(i=>`<div><b>${e(i.name)}</b> (${i.role}) ${i.did}</div>`).join('')||'None yet';
+ const n=d=>(s.identities.find(i=>i.did==d)||{name:d}).name;
+ $('cr').innerHTML='<tr><th>Holder</th><th>Credential</th><th>Issuer</th><th>Status</th><th></th></tr>'+s.credentials.map(c=>`<tr><td>${e(n(c.holder))}</td><td>${e(c.type)}: ${e(c.value)}</td><td>${e(n(c.issuer))}</td><td class="${c.status=='anchored'?'ok':c.status=='revoked'?'bad':'warn'}">${c.status}</td><td><button class="s" onclick="ver('${c.hash}')">Verify</button> <button class="s o" onclick="act('revoke',{hash:'${c.hash}'})">Revoke</button></td></tr>`).join('');
+ $('ch').innerHTML=s.chain.map(b=>`<div class="b ${!v.valid&&b.index>=v.block?'x':''}"><b>Block ${b.index}</b><div class="mono">hash ${b.hash.slice(0,16)}…<br>prev ${b.prev.slice(0,16)}…<br>nonce ${b.nonce}</div>${b.txs.map(t=>`<div class="t">${t.type} ${t.type=='REGISTER'?e(t.payload.name):t.payload.credHash.slice(0,10)}</div>`).join('')}${b.index?`<button class="s o" onclick="act('tamper',{index:${b.index}})">Tamper</button>`:''}</div>`).join('')}
+const mk=()=>act('identities',{name:$('nm').value,role:$('rl').value});
+const iss=()=>act('credentials',{issuer:$('is').value,holder:$('ho').value,type:$('ty').value,value:$('va').value});
+async function ver(h){const j=await act('verify',{hash:h});if(j)$('log').textContent=j.checks.map(c=>(c.ok?'✓ ':'✗ ')+c.name).join('\n')+'\n\n'+(j.valid?'VERIFIED':'REJECTED')}
+api('state').then(draw);
+</script></body></html>
